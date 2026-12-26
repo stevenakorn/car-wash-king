@@ -15,6 +15,7 @@
 
 - `index.html`：遊戲本體
 - `people/`：人物模型和貼圖
+- `cars/`：車輛模型（自製）
 - `voice/`：語音
 - `stats/`：人次統計頁
 
