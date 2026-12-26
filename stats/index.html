@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>路邊洗車王統計</title>
+</head>
+<body>
+<p>這是《路邊洗車王》的不記名人次統計頁，沒有內容。</p>
+<script>
+// 遊戲頁把這頁放在看不見的框裡，用 postMessage 告訴它發生了什麼事。
+const GAME = 'https://stevenakorn.github.io';
+let page = '';
+window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments) };
+// 只送出事件名稱，不送網址裡的其他內容
+va('beforeSend', e => page ? { ...e, url: location.origin + page } : null);
+const ok = /^\/[a-z0-9-]{1,30}(\/[a-z0-9.-]{1,40})?$/;
+addEventListener('message', e => {
+  if (e.origin !== GAME || typeof e.data !== 'string' || !ok.test(e.data)) return;
+  page = e.data;
+  va('pageview', { path: page });
+});
+const s = document.createElement('script');
+s.src = '/_vercel/insights/script.js';
+s.dataset.disableAutoTrack = '1';
+s.onload = () => parent !== window && parent.postMessage('stats-ready', GAME);
+document.body.append(s);
+</script>
+</body>
+</html>
