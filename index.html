@@ -35,6 +35,7 @@ b,.n{font-variant-numeric:tabular-nums}
 </style>
 <canvas id="gl" aria-label="3D 洗車畫面"></canvas>
 <div id="load"><h1>路邊洗車王</h1><p id="lt">正在開店…</p></div>
+<script>addEventListener("error",e=>{const l=document.getElementById("lt");if(l&&e.message)l.textContent="這台裝置開不了 3D 畫面，請更新瀏覽器或換一台裝置再試。"})</script>
 
 <style>
 .tag{display:inline-block;border-radius:6px;padding:0 8px;font-size:13px;background:var(--w);font-weight:700}.tag.bad{background:var(--ink);color:#fff}
@@ -894,7 +895,7 @@ const evFocus=()=>!E?null:E.ty==='bird'?E.p.clone().add(v3(-1.5,.5,0)):E.b.p.clo
 
 /* ============ 6d. 公平競賽：人人初始工具、同一份髒污、沒有意外 ============ */
 const BASE={water:1,foam:1,mitt:1,chem:1,towel:1},lvs=()=>W.fair?BASE:S.tools;
-const HOMEURL='https://claude.ai/artifact/Wv2cLY7gQkAT76qFuZ6LCP';
+const HOMEURL='https://stevenakorn.github.io/car-wash-king/';
 let foe=null;
 const hex=s=>[...new TextEncoder().encode(s)].map(b=>b.toString(16).padStart(2,'0')).join('');
 const unhex=h=>{try{return new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array((h.match(/../g)||[]).map(x=>parseInt(x,16))))}catch(e){return''}};
