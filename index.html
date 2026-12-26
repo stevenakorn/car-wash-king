@@ -92,6 +92,7 @@ b,.n{font-variant-numeric:tabular-nums}
 <style>
 .bub{position:fixed;z-index:4;left:0;top:0;max-width:min(250px,58vw);background:var(--w);border-radius:14px;padding:8px 12px;font-size:15px;line-height:1.4;font-weight:700;box-shadow:0 3px 12px #0004;pointer-events:none}
 .bub::after{content:"";position:absolute;left:var(--tx,50%);bottom:-9px;margin-left:-8px;border:9px solid transparent;border-top-color:var(--w);border-bottom:0}
+.bub.dk{padding:6px 10px;font-size:14px;font-weight:500;border-radius:10px;box-shadow:0 1px 6px #0003;transition:opacity .15s}.bub.dk::after{display:none}.bub.dk::before{content:attr(data-n);font-weight:900;color:var(--r);margin-right:7px}
 .bub.g{background:var(--y)}.bub.g::after{border-top-color:var(--y)}
 #peek{position:fixed;left:12px;top:150px;width:132px;height:132px;border:5px solid var(--y);border-radius:16px;z-index:3;pointer-events:none;box-shadow:0 3px 12px #0005}
 #peek span{position:absolute;left:-5px;right:-5px;top:100%;background:var(--y);color:var(--ink);font-size:14px;font-weight:900;text-align:center;border-radius:0 0 12px 12px;padding:2px 4px 4px;margin-top:-4px}
@@ -1057,7 +1058,9 @@ $('rinse').onclick=()=>{if(W.rinse<=0){W.on=false;W.rinse=1}};
 /* 對話泡泡與延遲動作 */
 const wait_=[];const later=(s,f)=>wait_.push([clock+s,f]),wait=s=>new Promise(r=>later(s,r));
 const BB={};function bub(q,t,s=3.2){const e=$(q===hero?'bh':'bg');e.textContent=t;e.hidden=false;BB[e.id]=[q,clock+s];q.talk=Math.min(2.4,t.length*.13);speak(q===hero?'hero':G.c.id,q,t).then(d=>{if(d&&BB[e.id])BB[e.id][1]=Math.max(BB[e.id][1],clock+d+.6)})}
-function bubs(){let low=-1;for(const id in BB){const[q,t]=BB[id],e=$(id);if(clock>t||!q.g.parent||mode==='scene'&&!drive){e.hidden=true;delete BB[id];continue}const p=scr(q,.16),w=e.offsetWidth,h=e.offsetHeight;if(p[2]>1){e.style.visibility='hidden';continue}e.style.visibility='';const pk=!$('peek').hidden&&innerWidth<innerHeight,x=clamp(p[0]-w/2,pk?152:8,innerWidth-w-8);let y=clamp(p[1]-h-12,isLs()?64:150,innerHeight-($('dock').offsetHeight||$('home').offsetHeight)-h-60);if(low>=0&&Math.abs(y-low)<h+12)y=Math.max(150,low-h-14);low=y;e.style.transform=`translate(${x|0}px,${y|0}px)`;e.style.setProperty('--tx',clamp(p[0]-x,18,w-18)+'px')}}
+function bubs(){let low=-1,dy=0;for(const id in BB){const[q,t]=BB[id],e=$(id);if(clock>t||!q.g.parent||mode==='scene'&&!drive){e.hidden=true;delete BB[id];continue}
+ // 洗車時固定在提示列下方，不跟著人跑、不擋車；手指正在洗就變淡
+ const dk=mode==='wash';e.classList.toggle('dk',dk);e.style.opacity=dk&&W.on?.4:'';if(dk){e.dataset.n=q===hero?'阿哲':WHO[G.c.id].name;const h=$('hint').getBoundingClientRect(),ls=isLs(),x=ls?h.left:!$('peek').hidden?156:12;if(!dy)dy=h.bottom+8;e.style.visibility='';e.style.maxWidth=(ls?innerWidth*.36:Math.min(420,innerWidth-x-12-($('rinse').hidden?0:104)))+'px';e.style.transform=`translate(${x|0}px,${dy|0}px)`;dy+=e.offsetHeight+6;continue}e.style.maxWidth='';const p=scr(q,.16),w=e.offsetWidth,h=e.offsetHeight;if(p[2]>1){e.style.visibility='hidden';continue}e.style.visibility='';const pk=!$('peek').hidden&&innerWidth<innerHeight,x=clamp(p[0]-w/2,pk?152:8,innerWidth-w-8);let y=clamp(p[1]-h-12,isLs()?64:150,innerHeight-($('dock').offsetHeight||$('home').offsetHeight)-h-60);if(low>=0&&Math.abs(y-low)<h+12)y=Math.max(150,low-h-14);low=y;e.style.transform=`translate(${x|0}px,${y|0}px)`;e.style.setProperty('--tx',clamp(p[0]-x,18,w-18)+'px')}}
 function chat(){if(BB.bg)return;bub(guest,pickOne(WHO[G.c.id].mid));if(WHO[G.c.id].bad&&Math.random()<.5)later(3.4,()=>mode==='wash'&&bub(hero,pickOne(MISC.yes)))}
 
 /* ============ 10. 劇情流程 ============ */
