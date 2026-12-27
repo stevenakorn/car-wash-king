@@ -293,9 +293,32 @@ const AW=512,AH=800,dirt=new Uint8Array(AW*AH*4),fluid=new Uint8Array(AW*AH*4);
 const mk=a=>{const t=new T.DataTexture(a,AW,AH);t.magFilter=t.minFilter=T.LinearFilter;return t};
 const dirtT=mk(dirt),fluidT=mk(fluid);
 const U={uD:{value:dirtT},uF:{value:fluidT},uN:{value:noiseTex},uM:{value:new T.Vector2(1,1)},uLamp:{value:0},uT:{value:0},uA:{value:new T.Vector4()},uAR:{value:0},uWax:{value:0}};
+/* ---- 效果層：R 泥水流 G 擦亮閃光 B 剛沖過的水膜 ---- */
+const XW=AW>>1,XH=AH>>1,XF=new Uint8Array(XW*XH*4),fxT=(()=>{const t=new T.DataTexture(XF,XW,XH);t.magFilter=t.minFilter=T.LinearFilter;t.needsUpdate=true;return t})(),uFx={value:fxT},uGl={value:-9};
+const fk=k=>((k>>10)*XW+((k&511)>>1))*4,streams=[];let fxOn=0,fxRow=0,mudIn=0,dryIn=0,wetIn=0,twT=0,star=0;
+function fxReset(){XF.fill(0);streams.length=0;fxOn=0;mudIn=dryIn=0;uGl.value=-9;W.gl=0;fxT.needsUpdate=true}
+function texAt(P){let b=null,bd=.02;for(const o of G.ch){if(o.n==='U'||o.n[0]==='W')continue;const q=o.f(P),x=(o.ox+q[0])*G.sc|0,y=(o.oy+q[1])*G.sc|0;if(x<0||y<0||x>=AW||y>=AH)continue;const k=y*AW+x;if(!G.cov[k])continue;const d=(G.posA[k*3]-P[0])**2+(G.posA[k*3+1]-P[1])**2+(G.posA[k*3+2]-P[2])**2;if(d<bd){bd=d;b={x,y,o}}}return b}
+function pour(P,r,m){if(streams.length>=(lowq?26:70))return;const h=texAt([P[0]+(Math.random()-.5)*r*1.7,P[1]-(Math.random()*.7)*r,P[2]+(Math.random()-.5)*r*1.7]);if(h)streams.push({...h,m,sp:.4+Math.random()*1.1,w:Math.random()*9,t:2.6,c:0})}
+function flow(dt){const{cov,posA,sc}=G;
+ for(let i=streams.length-1;i>=0;i--){const s=streams[i];s.t-=dt;s.c+=dt*s.sp*sc*(.55+.45*Math.sin(clock*5+s.w*3));let end=s.t<=0;
+  for(;s.c>=1&&!end;s.c--){let dx=0,dy=1;if(s.o.n==='T'){const k=(s.y|0)*AW+(s.x|0);let b=-1e9;for(const[a,c]of[[3,0],[-3,0],[0,3],[0,-3]]){const j=k+a+c*AW;if(!cov[j])continue;const v=(posA[k*3+1]-posA[j*3+1])*3+Math.abs(posA[j*3+2])-Math.abs(posA[k*3+2]);if(v>b){b=v;dx=a/3;dy=c/3}}}
+   s.w+=.09;const wob=Math.sin(s.w)*.28+(Math.random()-.5)*.5;s.x+=dx+(dy?wob:0);s.y+=dy+(dx?wob:0);const k=(s.y|0)*AW+(s.x|0);if(k<0||k>=AW*AH||!cov[k]){end=true;break}
+   const j=fk(k),m=s.m|0;if(XF[j]<m)XF[j]=m;XF[j+2]=255;if(s.m>150&&XF[j+4]<m*.6)XF[j+4]=m*.6;s.m*=.9935;if(s.m<24)s.m=0}
+  if(end)streams.splice(i,1);else fxOn=2}
+ if(fxOn<=0)return;fxOn-=dt;
+ // 每格只處理四分之一的列，慢慢淡掉
+ for(let y=fxRow;y<XH;y+=4)for(let i=y*XW*4,e=i+XW*4;i<e;i+=4){if(XF[i])XF[i]=Math.max(0,XF[i]-Math.max(2,420*dt));if(XF[i+1])XF[i+1]=Math.max(0,XF[i+1]-1100*dt);if(XF[i+2])XF[i+2]=Math.max(0,XF[i+2]-520*dt)}
+ fxRow=(fxRow+1)%4;if(fxRow&1)fxT.needsUpdate=true}
+// 擦乾時的星光與清脆聲：越乾音越高
+function ting(k){if(!AC||S.mute)return;const t=AC.currentTime,N=[1047,1175,1319,1568,1760,2093,2349,2637],f=N[Math.min(7,k*8|0)];[[1,.075,.5],[2.76,.028,.22],[5.4,.012,.12]].forEach(([m,v,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=f*m;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.004);g.gain.exponentialRampToValueAtTime(.0004,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+.03)})}
+function squeak(){if(!AC||S.mute)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain(),f=1500+Math.random()*500;o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*1.45,t+.09);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.022,t+.02);g.gain.exponentialRampToValueAtTime(.0004,t+.11);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+.13)}
+function fxHit(id,P,n,r,dt){
+ if(id==='water'){if(mudIn>300)for(let i=0;i<3;i++)pour(P,r,Math.min(255,170+mudIn*.02));if(Math.random()<.12)pour(P,r,0);wetIn=mudIn>300?1:Math.max(0,wetIn-dt*4);mudIn=0}
+ else if(id==='towel'){twT-=dt;if(dryIn>10){fxOn=2;star+=dryIn;if(star>70){star=0;if(!calm)spit([P[0]+n.x*.03+(Math.random()-.5)*r*1.2,P[1]+n.y*.03+(Math.random()-.5)*r*1.2,P[2]+n.z*.03+(Math.random()-.5)*r*1.2],[0,0,0],.1+Math.random()*.08,.5,2)}if(twT<=0){twT=.34;const w=last?1-Math.min(1,(last.wet||0)*1.1):.5;ting(w);if(lvs().towel<3&&Math.random()<.5)squeak()}}dryIn=0}}
+U.uFx=uFx;U.uGl=uGl;
 function dirty(m,body){m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
  s.vertexShader='attribute vec2 dUv;varying vec2 vD;varying vec3 vO;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvD=dUv;vO=position;');
- s.fragmentShader=`varying vec2 vD;varying vec3 vO;uniform sampler2D uD,uF,uN;uniform vec2 uM;uniform float uLamp,uT,uAR,uWax;uniform vec4 uA;float gCov,gH;
+ s.fragmentShader=`varying vec2 vD;varying vec3 vO;uniform sampler2D uD,uF,uN,uFx;uniform vec2 uM;uniform float uLamp,uT,uAR,uWax,uGl;uniform vec4 uA;float gCov,gH;
  vec3 pbump(vec3 n,vec3 p,float h){vec3 dx=dFdx(p),dy=dFdy(p);vec3 a=cross(dy,n),b=cross(n,dx);float d=dot(dx,a);vec3 g=sign(d)*(dFdx(h)*a+dFdy(h)*b);return normalize(abs(d)*n-g);}\n`+s.fragmentShader
  .replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n'+(body?'if(abs(vO.z)>.42&&(distance(vO.xy,uA.xz)<uAR||distance(vO.xy,uA.yz)<uAR))discard;':''))
  .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
@@ -319,12 +342,14 @@ function dirty(m,body){m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
  diffuseColor.rgb=mix(diffuseColor.rgb,mudC,mud);
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.12,.38),ff.b*.55*max(tar,bird));
  diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.72,.77,.8),vec3(.97),n3.g*.5+n2.r*.5),foam*.96);
+ vec4 xx=texture2D(uFx,vD);float run=smoothstep(.1,.42,xx.r+(n3.g-.5)*.12)*(1.-foam);float sheet=smoothstep(.05,.6,xx.b)*(1.-foam);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.13,.075)*(.75+.5*n2.r),run*.72);
  float scr=ff.a*n2.a*.8;diffuseColor.rgb+=scr*.35;
- gCov=max(max(mud,film*.95),max(max(tar*.4,bird),foam));
+ gCov=max(max(max(mud,film*.95),run*.55),max(max(tar*.4,bird),foam));
  roughnessFactor=mix(roughnessFactor,mix(.92,.5,wet),max(mud,film));roughnessFactor=mix(roughnessFactor,.3,tar);roughnessFactor=mix(roughnessFactor,.62,max(foam,bird));roughnessFactor=min(1.,roughnessFactor+scr*.4);
  metalnessFactor*=1.-gCov;
  float drop=texture2D(uN,mu*2.6).b*wet*(1.-foam);
- gH=mud*(.004+n2.r*.009+n3.g*.0012)+foam*(.008*n2.r+.004*n3.g+.004)+drop*.0032*(1.-mud)+bird*.002+tar*.0012;`)
+ gH=mud*(.004+n2.r*.009+n3.g*.0012)+foam*(.008*n2.r+.004*n3.g+.004)+drop*.0032*(1.-mud)*(1.-sheet)+sheet*(1.-mud)*.0011*texture2D(uN,mu*1.6-vec2(0.,uT*.55)).r+run*.0016+bird*.002+tar*.0012;`)
  .replace('#include <clearcoat_normal_fragment_maps>',`#include <clearcoat_normal_fragment_maps>
  {vec3 pn=pbump(normal,-vViewPosition,gH);normal=pn;
  #ifdef USE_CLEARCOAT
@@ -333,9 +358,11 @@ function dirty(m,body){m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
  }`)
  .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
  #ifdef USE_CLEARCOAT
- material.clearcoat*=1.-gCov*(1.-wet*.45*(1.-foam));
+ material.clearcoat*=1.-gCov*(1.-max(wet*.45,sheet*.8)*(1.-foam));material.clearcoatRoughness=mix(material.clearcoatRoughness,.3,wet*(1.-sheet)*.6);
  #endif`)
- .replace('#include <opaque_fragment>',`if(uLamp>.5){float k=clamp(max(max(dd.r,dd.g),max(dd.b,dd.a))*3.,0.,1.);float p=.6+.4*sin(uT*5.);vec3 hc=dd.b>.12||dd.a>.12?vec3(.8,.1,1.):dd.r>.1?vec3(1.,.25,.05):vec3(1.,.8,.05);outgoingLight=mix(outgoingLight*.35,hc*(.6+p*.5),k*step(.015,k));}
+ .replace('#include <opaque_fragment>',`{float fr=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.);float gl=xx.g*xx.g*(1.-gCov);float d=(vO.x+vO.y*.55-uGl)*3.2;float sw=exp(-d*d)*(1.-gCov);
+ outgoingLight+=(outgoingLight*.9+vec3(.2,.21,.22)*(.35+fr))*gl+(outgoingLight*.9+vec3(.34,.35,.36)*(.3+fr))*sw;}
+ if(uLamp>.5){float k=clamp(max(max(dd.r,dd.g),max(dd.b,dd.a))*3.,0.,1.);float p=.6+.4*sin(uT*5.);vec3 hc=dd.b>.12||dd.a>.12?vec3(.8,.1,1.):dd.r>.1?vec3(1.,.25,.05):vec3(1.,.8,.05);outgoingLight=mix(outgoingLight*.35,hc*(.6+p*.5),k*step(.015,k));}
  #include <opaque_fragment>`)};m.customProgramCacheKey=()=>body?'b':'p';return m}
 
 /* ============ 4. 場地：實體街景 / 洗車格 / 美容燈廊 ============ */
@@ -1231,7 +1258,7 @@ const stFrom=()=>{try{const h=new URL(document.referrer).hostname.toLowerCase().
 
 /* ============ 6. 髒污生成 / 洗車模擬 / 計分 ============ */
 const EZ=['sedan','hatch','suv'];
-function soil(amount,sd){G.ez=!W.fair&&EZ.includes(G.c.id);const ez=G.ez;fluid.fill(0);dirt.fill(0);seed=sd||(Date.now()%99991)+7;const{posA,cov,c,reg}=G,o=rnd()*50,spots=[];
+function soil(amount,sd){fxReset();G.ez=!W.fair&&EZ.includes(G.c.id);const ez=G.ez;fluid.fill(0);dirt.fill(0);seed=sd||(Date.now()%99991)+7;const{posA,cov,c,reg}=G,o=rnd()*50,spots=[];
  const surf=[];for(let k=0;k<cov.length;k+=37)if(cov[k]===2)surf.push(k);
  for(let i=0,n=ez?3:0;i<900&&n<(ez?16:26);i++){const k=surf[rnd()*surf.length|0],y=posA[k*3+1],top=k>=(G.by.T.oy*G.sc|0)*AW&&k<((G.by.T.oy+G.by.T.h)*G.sc|0)*AW;if(n<9?top:(!top&&y<(ez?1:.8)&&y>(ez?c.sill+.3:0))){spots.push([posA[k*3],y,posA[k*3+2],n<9?.045+rnd()*.05:.014+rnd()*.022,n<9?1:0]);n++}}
  for(let k=0;k<cov.length;k++){if(!cov[k])continue;const x=posA[k*3],y=posA[k*3+1],z=posA[k*3+2],i=k*4,wheel=cov[k]===3||(cov[k]===1&&k>=(G.by.W0.oy*G.sc|0)*AW);
@@ -1253,25 +1280,25 @@ function apply(id,P,dt){const t=TOOLS.find(t=>t.id===id),l=lvs()[id]-1,r=t.r[l]*
   else if(id==='clay'){const lu=F[i+1]>50||F[i]>35,q=F[i+2]>70?.4:1;if(!lu&&f>.2){F[i+3]=Math.min(255,F[i+3]+v*.4);scr++}if(D[i]>120&&f>.2){F[i+3]=Math.min(255,F[i+3]+v*.5);scr++}sub(D,i+2,v*4.5*q);sub(D,i+3,v*4*q);sub(D,i+1,v*2.2)}
   else if(id==='steam'){sub(D,i,v*2.6);sub(D,i+1,v*3.2);sub(D,i+2,v*3.4);sub(D,i+3,v*4);sub(F,i,v*3);if(F[i+1]<150)ad(F,i+1,v*3)}
   else if(id==='da'){if(D[i]>60||D[i+1]>90){if(f>.2){F[i+3]=Math.min(255,F[i+3]+v*.4);scr++}}else sub(F,i+3,v*3);sub(D,i+1,v*1.2);sub(F,i+1,v*2)}
-  else if(id==='water'){sub(D,i,v*3.4);const fo=F[i];if(D[i+1]>70||fo>60)sub(D,i+1,v*(fo>60?1.6:.5));sub(F,i,v*7);ad(F,i+1,v*8);sub(F,i+2,v*1.2)}
+  else if(id==='water'){mudIn+=Math.min(D[i],v*3.4);XF[fk(k)+2]=255;sub(D,i,v*3.4);const fo=F[i];if(D[i+1]>70||fo>60)sub(D,i+1,v*(fo>60?1.6:.5));sub(F,i,v*7);ad(F,i+1,v*8);sub(F,i+2,v*1.2)}
   else if(id==='foam'){ad(F,i,v*3.4);ad(F,i+1,v*2);}
   else if(id==='chem'){ad(F,i+2,v*4)}
   else if(id==='mitt'){const fo=F[i]>35;if((D[i]>120||dirtyM)&&f>.2){F[i+3]=Math.min(255,F[i+3]+v*.5*gd);scr++}if(D[i+1]>8)gr+=Math.min(D[i+1],v*(fo?4.6:1.3));sub(D,i,v*.5);sub(D,i+1,v*(fo?4.6:F[i+1]>90?1.3:.5));const so=F[i+2]>70;sub(D,i+2,v*(so?5:.12));sub(D,i+3,v*(so?6:fo?1.5:.15));if(fo&&F[i]>60)sub(F,i,v*.5)}
-  else{sub(F,i+1,v*6);if(F[i]<40)sub(F,i,v*2);if(D[i]>120&&f>.2&&l<2){F[i+3]=Math.min(255,F[i+3]+v*.4);scr++}if(D[i+1]<70)sub(D,i+1,v*.9)}});
+  else{const w0=F[i+1];sub(F,i+1,v*6);if(w0>60&&F[i+1]<=60&&D[i]<60&&D[i+1]<90&&F[i]<40){XF[fk(k)+1]=255;XF[fk(k)+2]=0;dryIn++}if(F[i]<40)sub(F,i,v*2);if(D[i]>120&&f>.2&&l<2){F[i+3]=Math.min(255,F[i+3]+v*.4);scr++}if(D[i+1]<70)sub(D,i+1,v*.9)}});
  if(id==='mitt')W.grime=Math.min(1,W.grime+gr/(G.D0[1]+G.D0[2])*((S.guard&&!W.fair)?1.3:2.6));
  if(scr>cnt*.12){if(scratchT<=0)onScratch(id,dirtyM);scratchT=1.6;W.scr=1}
  if(id==='water'&&Math.random()<.5){const y=P[1]-r*.6;drips.push([P[0]+(Math.random()-.5)*r*1.6,y,P[2],.6+Math.random()])}
  W.up=1}
 const drips=[];let row=AH-1;
-function passive(dt){if(!G)return;for(let i=drips.length-1;i>=0;i--){const d=drips[i];d[1]-=dt*.55*d[3];if(d[1]<G.c.sill+.03||drips.length>40){drips.splice(i,1);continue}brush(d.slice(0,3),.022,(k)=>{fluid[k*4+1]=255;if(dirt[k*4+1]>110)dirt[k*4+1]-=3;if(fluid[k*4]>8)fluid[k*4]-=8});W.up=1}
+function passive(dt){if(!G)return;flow(dt);for(let i=drips.length-1;i>=0;i--){const d=drips[i];d[1]-=dt*.55*d[3];if(d[1]<G.c.sill+.03||drips.length>40){drips.splice(i,1);continue}brush(d.slice(0,3),.022,(k)=>{fluid[k*4+1]=255;if(dirt[k*4+1]>110)dirt[k*4+1]-=3;if(fluid[k*4]>8)fluid[k*4]-=8});W.up=1}
  const tr=G.by.T.oy*G.sc|0,tb=(G.by.T.oy+G.by.T.h)*G.sc|0;let any=0;for(let n=0;n<100;n++){const y=row--;if(row<1)row=AH-1;const sl=y<tr||y>tb;for(let k=y*AW,e=k+AW;k<e;k++){const i=k*4,f=fluid[i];if(sl&&G.cov[k]&&G.cov[k-AW]){const u=fluid[i-AW*4];if(u|f){const q=f*.9+u*.1;fluid[i]=q>f?Math.ceil(q):q;any=1}}
   if(f){if(f<14)fluid[i]=f-1;if(f>60){if(dirt[i+1]>105)dirt[i+1]-=2;if(dirt[i+3])fluid[i+2]=Math.min(120,fluid[i+2]+2)}any=1}}}if(any)W.up=1}
 
 /* ============ 7. 水花粒子 / 工具模型 / 聲音 ============ */
-const NP=700,pp=new Float32Array(NP*3).fill(-99),pv=new Float32Array(NP*3),pl=new Float32Array(NP),ps=new Float32Array(NP),pg=new T.BufferGeometry();pg.setAttribute('position',new T.BufferAttribute(pp,3));pg.setAttribute('s',new T.BufferAttribute(ps,1));
-const pmat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{c:{value:new T.Color('#eaf6ff')},h:{value:800}},vertexShader:'attribute float s;varying float a;uniform float h;void main(){vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;a=clamp(1.2-s*5.,.15,.75);gl_PointSize=clamp(s*h/-m.z,0.,90.);}',fragmentShader:'varying float a;uniform vec3 c;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;gl_FragColor=vec4(c,a*(1.-d*d));}'});
+const NP=700,pp=new Float32Array(NP*3).fill(-99),pv=new Float32Array(NP*3),pl=new Float32Array(NP),ps=new Float32Array(NP),pg=new T.BufferGeometry();pg.setAttribute('position',new T.BufferAttribute(pp,3));pg.setAttribute('s',new T.BufferAttribute(ps,1));const pMd=new Float32Array(NP);pg.setAttribute('m',new T.BufferAttribute(pMd,1));
+const pmat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{c:{value:new T.Color('#eaf6ff')},h:{value:800}},vertexShader:'attribute float s,m;varying float a,q;uniform float h;void main(){q=m;vec4 e=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*e;a=clamp(1.2-s*5.,.15,.75);gl_PointSize=clamp(s*h/-e.z,0.,90.);}',fragmentShader:'varying float a,q;uniform vec3 c;void main(){vec2 p=(gl_PointCoord-.5)*2.;float d=length(p);if(d>1.)discard;if(q>1.5){float k=(max(0.,1.-abs(p.x)*9.)*(1.-abs(p.y))+max(0.,1.-abs(p.y)*9.)*(1.-abs(p.x)))+exp(-d*d*26.);gl_FragColor=vec4(1.,1.,.96,min(1.,k));return;}gl_FragColor=vec4(mix(c,vec3(.36,.26,.17),q),a*(1.-d*d));}'});
 const pts=new T.Points(pg,pmat);pts.frustumCulled=false;pts.renderOrder=5;scene.add(pts);let pi=0;
-function spit(P,V,s,l){const i=pi++%NP;pp.set(P,i*3);pv.set(V,i*3);ps[i]=s;pl[i]=l}
+function spit(P,V,s,l,m=0){const i=pi++%NP;pMd[i]=m;pp.set(P,i*3);pv.set(V,i*3);ps[i]=s;pl[i]=l}
 const jet=new T.Mesh(new T.CylinderGeometry(.09,.012,1,18,1,true).translate(0,.5,0).rotateX(Math.PI/2),new T.ShaderMaterial({transparent:true,depthWrite:false,side:2,uniforms:{t:U.uT,uN:U.uN,k:{value:1},w:{value:0}},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 v;uniform sampler2D uN;uniform float t,k,w;void main(){float n=texture2D(uN,vec2(v.x*1.5,v.y*.35-t*4.)).r,m=texture2D(uN,vec2(v.x*4.,v.y*.8-t*7.)).g;float a=smoothstep(.38,.7,n*.6+m*.4)*mix(.95,.35,v.y)*k;gl_FragColor=vec4(mix(vec3(.82,.92,1.),vec3(1.),w),a);}'}));jet.renderOrder=6;jet.visible=false;scene.add(jet);
 
 let AC=null,nz={};
@@ -1413,7 +1440,7 @@ function guide(){S.tut=1;save();const ic=k=>TOOLS.find(t=>t.id===k).ic,L=[['wate
 const rollEvent=()=>{const r=Math.random();return r<.15?'bird':r<.3?'dog':r<.45?'cat':''};
 // 意外演練：不計工資、紀錄和排行
 function drill(ty){shut();if(locked(CARS[cur])||G.c!==CARS[cur])show(0);W.drill=ty;W.easy=false;W.job={goal:0,pay:0};soil(1);for(let i=0;i<dirt.length;i++)dirt[i]*=.18;dirtT.needsUpdate=true;hero.pose='idle';wash()}
-function wash(){uiOff();mode='wash';C.shot=null;$('dlg').hidden=true;$('hud').hidden=false;Object.assign(W,{sp:0,sl:{},why:'',sqn:0,sq:null,P0:null,time:0,scr:0,grime:0,rinse:0,show:0,started:false,evq:W.fair?'':W.drill||rollEvent(),evAt:W.drill?-1:.45+Math.random()*.1,evs:'',act:null,ev:0,mid:.3,said:{},tt:null,tg:1.2,gap:1.35});if(!W.fair&&!W.evq&&Math.random()<.3&&VENUES[S.venue].id==='road')W.ev=1;drips.length=0;hero.pose='idle';W.P0=panels();W.th=Math.atan2(hero.pos.z,hero.pos.x);if(guest){guest.pos.set(G.c.L/2+1.15,0,G.c.W+1.2);guest.pose=WHO[G.c.id].bad?'cross':'idle'}
+function wash(){uiOff();mode='wash';C.shot=null;$('dlg').hidden=true;$('hud').hidden=false;Object.assign(W,{gl:0,sp:0,sl:{},why:'',sqn:0,sq:null,P0:null,time:0,scr:0,grime:0,rinse:0,show:0,started:false,evq:W.fair?'':W.drill||rollEvent(),evAt:W.drill?-1:.45+Math.random()*.1,evs:'',act:null,ev:0,mid:.3,said:{},tt:null,tg:1.2,gap:1.35});if(!W.fair&&!W.evq&&Math.random()<.3&&VENUES[S.venue].id==='road')W.ev=1;drips.length=0;hero.pose='idle';W.P0=panels();W.th=Math.atan2(hero.pos.z,hero.pos.x);if(guest){guest.pos.set(G.c.L/2+1.15,0,G.c.W+1.2);guest.pose=WHO[G.c.id].bad?'cross':'idle'}
  $('tools').innerHTML=owned().map(t=>`<button data-t="${t.id}">${t.ic}${t.name}</button>`).join('');$('goal').textContent=W.drill?'潔淨度　演練中':`潔淨度　目標 ${W.job.goal}%`;$('squirt').hidden=!guest||W.fair||W.drill;$('done').textContent=W.fair?'完賽':W.drill?'結束演練':'完成交車';C.tth=Math.PI/2+.25;C.tph=.2;C.tz=.12;$('zm').textContent='近';vbtn(-1);U.uLamp.value=0;$('lamp').className='';setTool('water');meter();if(!W.fair&&!W.drill&&!S.tut&&!Object.keys(S.rec).length)guide()}
 $('tools').onclick=e=>{const b=e.target.closest('button');if(b)setTool(b.dataset.t)};
 let last=null;
@@ -1421,7 +1448,7 @@ let last=null;
 function judge(s){const pen=[Math.min(8,s.foam*40)*s.v,Math.min(10,Math.max(0,s.wet-.04)*12)*s.v,Math.round(W.sp||0)].map(v=>v<.5?0:Math.round(v));return{p:Math.max(0,Math.floor(s.v*100)-pen[0]-pen[1]-pen[2]),pen}}
 function meter(){const s=last=score();const j=W.job,lf=j.limit?j.limit-W.time:0;$('parts').innerHTML=[['車身',s.body],['輪圈',s.wheel],...(G.D0[2]?[['玻璃',s.glass]]:[])].map(q=>`<span>${q[0]} ${Math.floor(q[1]*100)}%</span>`).join('')+(W.fair||W.drill||j.limit?'':'<u style="margin-left:auto">明細</u>')+(j.limit?`<b style="margin-left:auto;font-size:14px;color:${lf<60?'var(--r)':'var(--ink)'}">${lf>=0?'剩 '+mmss(lf):'超時'}</b>`:'');
  const sum=[0,0,0,0],fl=[0,0];let n=0,sc=0;for(let k=0;k<G.reg.length;k+=3){if(!G.reg[k])continue;n++;const i=k*4;for(let j=0;j<4;j++)if(dirt[i+j]>9)sum[j]+=dirt[i+j];fl[0]+=fluid[i];fl[1]+=fluid[i+1]>60?1:0;sc+=fluid[i+3]}
- for(let j=0;j<4;j++)sum[j]/=n*255;s.foam=fl[0]/n/255;s.wet=fl[1]/n;s.mud=sum[0];s.sc=sc/n/255;const jd=judge(s);$('pct').textContent=jd.p+'%';$('pb').style.width=jd.p+'%';
+ for(let j=0;j<4;j++)sum[j]/=n*255;s.foam=fl[0]/n/255;s.wet=fl[1]/n;s.mud=sum[0];s.sc=sc/n/255;const jd=judge(s);if(!W.gl&&W.started&&W.tool==='towel'&&jd.p>=95&&s.wet<=.04){W.gl=1;if(!calm){uGl.value=-3.4;ding(4)}}$('pct').textContent=jd.p+'%';$('pb').style.width=jd.p+'%';
  const h=$('hint');h.classList.toggle('bad',scratchT>0||W.grime>=1&&W.tool==='mitt');let t;if(W.grime>=1&&W.tool==='mitt')t='手套髒了！按「涮手套」去水桶洗一洗';else if(scratchT>0)t='刮到了！'+(W.why||'換個做法');else if(!W.started)t='滑動車身來清洗，滑空白處轉視角，兩指縮放';else if(sum[0]>.03)t='先用水槍沖掉泥巴';else if(sum[1]>.03)t=s.foam>.2?'泡沫已軟化油膜，用手套刷洗':'噴上泡沫，再用手套刷';else if(sum[2]+sum[3]>.0008)t='黑點柏油和鳥糞：先噴除污劑，再用手套刷';else if(s.foam>.02||jd.pen[0])t='用水槍沖掉剩下的泡沫';else if(jd.pen[1])t=`最後一步：用吸水布擦乾，還有 ${Math.ceil(s.wet*100)}% 是濕的`;else t=s.v<1?'開檢查燈，找出剩下的髒污':jd.pen[2]?'洗乾淨了，但有刮傷會扣分':'亮晶晶！可以交車了';h.textContent=t;rinseUI();
  if(W.started&&s.v>W.mid&&guest){W.mid+=.28;chat()}if(W.evq&&s.v>W.evAt&&!E&&(!W.drill||W.time>=0)){const q=W.evq;W.evq=0;startEvent(q);if(E)E.free=!!W.drill}evUI();if(W.ev===1&&s.v>.32){W.ev=2;splash()}if(W.started&&Math.random()<.022&&!BB.bh)bub(hero,pickOne(GRUMBLE))}
 // 突發事件：路過的機車濺水
@@ -1487,15 +1514,15 @@ function step(dt){clock+=dt;U.uT.value=clock;if(AC)lips();for(let i=wait_.length
  if(W.rinse>0)h=null;if(h&&tg)apply(W.tool,h.p,dt);else h=null;
  if(live&&W.started&&(!W.fair||W.go))W.time+=dt;if(live&&W.fair)raceHud();if(scratchT>0)scratchT-=dt;hiss(h?W.tool:null);ride(dt);if(mode==='wash'&&$('sheet').hidden)events(dt);prankStep(dt);
  const t=held,wt=h&&t.aim?W.tool:null;jet.visible=!!h&&(W.tool==='water'||W.tool==='foam');
- if(h){const p=v3(...h.p),n=v3(...h.n);
+ if(h){const p=v3(...h.p),n=v3(...h.n);if(tg)fxHit(W.tool,h.p,n,TOOLS.find(t=>t.id===W.tool).r[lvs()[W.tool]-1]||.3,dt);
   if(!t.aim){if(Math.random()<.4)spit([p.x,p.y,p.z],[(Math.random()-.5)*.6+n.x*.4,Math.random()*.5,(Math.random()-.5)*.6+n.z*.4],.014,.6)}
   else{const o=t.g.localToWorld(t.tip.clone()),w=W.tool==='water',st=W.tool==='steam'||W.tool==='towel',a=p.clone().sub(o),len=a.length();a.normalize();
    if(jet.visible){jet.position.copy(o);jet.lookAt(p);const r=TOOLS[w?0:1].r[lvs()[W.tool]-1]*(w?1.6:2.6);jet.scale.set(r,r,len);jet.material.uniforms.k.value=w?.7:.8;jet.material.uniforms.w.value=w?0:1}
    pmat.uniforms.c.value.set(w?'#e6f3fb':W.tool==='chem'?'#d9b8ea':'#ffffff');
-   const cnt=w?9:4;for(let i=0;i<cnt;i++){const sp=w?1.9:.6,rv=()=>(Math.random()-.5)*sp;spit([p.x+n.x*.02,p.y+n.y*.02,p.z+n.z*.02],[n.x*sp*.5+rv(),n.y*sp*.4+rv()*.7+.35,n.z*sp*.5+rv()],w?(Math.random()<.25?.12:.018+Math.random()*.02):st?.13:.05,.35+Math.random()*.35)}
+   const cnt=w?9:4;for(let i=0;i<cnt;i++){const sp=w?1.9:.6,rv=()=>(Math.random()-.5)*sp;spit([p.x+n.x*.02,p.y+n.y*.02,p.z+n.z*.02],[n.x*sp*.5+rv(),n.y*sp*.4+rv()*.7+.35,n.z*sp*.5+rv()],w?(Math.random()<.25?.12:.018+Math.random()*.02):st?.13:.05,.35+Math.random()*.35,w&&wetIn>0&&i>2?wetIn*(.3+Math.random()*.6):0)}
    if(W.tool==='chem'||W.tool==='steam')for(let i=0;i<4;i++)spit([o.x,o.y,o.z],[a.x*6+(Math.random()-.5),a.y*6+(Math.random()-.5),a.z*6+(Math.random()-.5)],W.tool==='steam'?.07:.03,len/6)}}
- for(let i=0;i<NP;i++)if(pl[i]>0){pl[i]-=dt;pv[i*3+1]-=dt*(ps[i]>.1?1.2:5);for(let j=0;j<3;j++)pp[i*3+j]+=pv[i*3+j]*dt;if(pl[i]<=0||pp[i*3+1]<.01){pp[i*3+1]=-99;pl[i]=0}}pg.attributes.position.needsUpdate=pg.attributes.s.needsUpdate=true;
- if(mode==='wash'){passive(dt);mt+=dt;if(mt>.35&&$('sheet').hidden){mt=0;meter()}}ut++;if(W.up&&ut%2===0){dirtT.needsUpdate=fluidT.needsUpdate=true;W.up=0}bubs();const pkE=E&&!(W.show>0)&&['warn','pee','walk','roll','tempt','flee'].includes(E.ph);if(pkE)$('pk').textContent=EV[E.ty].pk;$('peek').hidden=!((W.show>0||pkE)&&mode==='wash')}
+ for(let i=0;i<NP;i++)if(pl[i]>0){pl[i]-=dt;if(pMd[i]>1){const u=pl[i]/.5;ps[i]=.17*Math.sin(Math.PI*clamp(u));if(pl[i]<=0){pp[i*3+1]=-99;pl[i]=0}continue}pv[i*3+1]-=dt*(ps[i]>.1?1.2:5);for(let j=0;j<3;j++)pp[i*3+j]+=pv[i*3+j]*dt;if(pl[i]<=0||pp[i*3+1]<.01){pp[i*3+1]=-99;pl[i]=0}}pg.attributes.position.needsUpdate=pg.attributes.s.needsUpdate=pg.attributes.m.needsUpdate=true;
+ if(uGl.value>-9){uGl.value+=dt*4.6;if(uGl.value>5)uGl.value=-9}if(mode==='wash'){passive(dt);mt+=dt;if(mt>.35&&$('sheet').hidden){mt=0;meter()}}ut++;if(W.up&&ut%2===0){dirtT.needsUpdate=fluidT.needsUpdate=true;W.up=0}bubs();const pkE=E&&!(W.show>0)&&['warn','pee','walk','roll','tempt','flee'].includes(E.ph);if(pkE)$('pk').textContent=EV[E.ty].pk;$('peek').hidden=!((W.show>0||pkE)&&mode==='wash')}
 function draw(){R.render(scene,cam);const e=$('peek');if(!e.hidden&&(held||E)){const b=e.getBoundingClientRect(),x=b.left+5,y=innerHeight-b.bottom+5,w=b.width-10,h=b.height-10,evv=E&&!(W.show>0),c=evv?evFocus():held.g.position.clone(),d=cam.position.clone().sub(c).setY(0).normalize();if(!evv&&held.aim)c.addScaledVector(Zv.clone().applyQuaternion(held.g.quaternion),.07);if(evv&&E.ty==='bird'){peek.position.set(hero.pos.x+1,1.6,hero.pos.z);peek.fov=34}else{peek.position.copy(c).addScaledVector(d,evv?(E.ty==='cat'?1.5:2.1):.95).add(v3(0,evv?.45:.16,0));peek.fov=30}peek.updateProjectionMatrix();peek.lookAt(c);R.setScissorTest(true);R.setViewport(x,y,w,h);R.setScissor(x,y,w,h);const sh=R.shadowMap.autoUpdate;R.shadowMap.autoUpdate=false;R.render(scene,peek);R.shadowMap.autoUpdate=sh;R.setScissorTest(false);R.setViewport(0,0,innerWidth,innerHeight)}}
 function frame(t){requestAnimationFrame(frame);if(window.__hold)return;const raw=(t-prevT)/1000;prevT=t;if(document.hidden)return;step(Math.min(.05,raw));
  if(raw<.3){slow=slow*.97+raw*.03;if(slow>.03&&clock>4){slow=.018;if(dpr>1.3){dpr=Math.max(1,dpr-.35);size()}else if(!lowq){lowq=true;mirror.clear()}}}
